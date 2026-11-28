@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CORE – Cirrhosis Outcome Risk Estimator</title>
+  <meta name="description" content="Estimate the 10-year risk of cirrhosis and other major adverse liver outcomes from age, sex, AST, ALT and GGT. The CORE model, published in The BMJ (2025).">
+  <meta property="og:title" content="CORE – Cirrhosis Outcome Risk Estimator">
+  <meta property="og:description" content="10-year risk of major adverse liver outcomes from age, sex and three routine liver blood tests.">
+  <meta name="theme-color" content="#4F0433">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip" href="#calculator">Skip to calculator</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./" aria-label="CORE home">
+        <svg class="header-mark" aria-hidden="true" focusable="false" viewBox="5 3 94 58" xmlns="http://www.w3.org/2000/svg"><mask id="hdr-liver"><path d="M8 30 C6 14 24 5 46 6 C53 6 57 9 60 13 C64 10 70 9 78 10 C88 11 96 14 97 19 C98 24 92 27 86 30 C75 35 65 41 54 48 C44 55 34 60 24 58 C12 55 9 44 8 30 Z" fill="#fff"/><circle cx="24.7" cy="24.5" r="6.8" fill="#000"/><path d="M61.5 6 Q57.5 28 53 56" fill="none" stroke="#000" stroke-width="1.6"/></mask><path d="M8 30 C6 14 24 5 46 6 C53 6 57 9 60 13 C64 10 70 9 78 10 C88 11 96 14 97 19 C98 24 92 27 86 30 C75 35 65 41 54 48 C44 55 34 60 24 58 C12 55 9 44 8 30 Z" fill="currentColor" mask="url(#hdr-liver)"/></svg>
+        <span class="brand-mark">CORE</span>
+        <span class="brand-sub">Cirrhosis Outcome Risk Estimator</span>
+      </a>
+      <div class="dl-menu">
+        <button type="button" class="dl-toggle" id="dl-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="dl-list">
+          Download code <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <ul class="dl-list" id="dl-list" role="menu" hidden>
+          <li role="none"><a role="menuitem" href="downloads/core_model.R" download><span class="dl-lang">R</span></a></li>
+          <li role="none"><a role="menuitem" href="downloads/CORE_Stata.zip" download><span class="dl-lang">Stata</span></a></li>
+          <li role="none"><a role="menuitem" href="downloads/CORE_SAS.zip" download><span class="dl-lang">SAS <span class="dl-flag">(not validated)</span></span></a></li>
+          <li role="none"><a role="menuitem" href="downloads/core_model.py" download><span class="dl-lang">Python</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <h1>10-year risk of major adverse liver outcomes</h1>
+        <p class="lead">CORE estimates a person's risk of cirrhosis, liver cancer, liver transplant or liver-related death within 10 years. It uses age, sex and three routine liver blood tests, and is intended for adults without known liver disease, for example in primary care.</p>
+      </div>
+    </section>
+
+    <section class="wrap calc" id="calculator" aria-label="Calculator">
+      <form class="card form" id="core-form" novalidate autocomplete="off">
+        <fieldset class="group">
+          <legend>Patient characteristics</legend>
+
+          <div class="field">
+            <label for="age">Age</label>
+            <div class="input-unit">
+              <input id="age" name="age" type="text" inputmode="decimal" placeholder="e.g. 55" aria-describedby="age-msg">
+              <span class="unit">years</span>
+            </div>
+            <p class="msg" id="age-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <span class="label" id="sex-label">Sex</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="sex-label">
+              <input type="radio" id="sex-m" name="sex" value="1" checked>
+              <label for="sex-m">Male</label>
+              <input type="radio" id="sex-f" name="sex" value="0">
+              <label for="sex-f">Female</label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Liver blood tests</legend>
+
+          <div class="field">
+            <span class="label" id="unit-label">Unit</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="unit-label">
+              <input type="radio" id="unit-ukat" name="unit" value="ukat">
+              <label for="unit-ukat">µkat/L</label>
+              <input type="radio" id="unit-ul" name="unit" value="ul" checked>
+              <label for="unit-ul">U/L</label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ast">AST <span class="hint">Aspartate aminotransferase</span></label>
+            <div class="input-unit">
+              <input id="ast" name="ast" type="text" inputmode="decimal" aria-describedby="ast-msg">
+              <span class="unit" data-unit>U/L</span>
+            </div>
+            <p class="msg" id="ast-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <label for="alt">ALT <span class="hint">Alanine aminotransferase</span></label>
+            <div class="input-unit">
+              <input id="alt" name="alt" type="text" inputmode="decimal" aria-describedby="alt-msg">
+              <span class="unit" data-unit>U/L</span>
+            </div>
+            <p class="msg" id="alt-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <label for="ggt">GGT <span class="hint">Gamma-glutamyl transferase</span></label>
+            <div class="input-unit">
+              <input id="ggt" name="ggt" type="text" inputmode="decimal" aria-describedby="ggt-msg">
+              <span class="unit" data-unit>U/L</span>
+            </div>
+            <p class="msg" id="ggt-msg" aria-live="polite"></p>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button type="reset" class="btn btn-ghost" id="reset">Clear</button>
+        </div>
+      </form>
+
+      <aside class="card result" id="result" aria-live="polite" aria-atomic="true">
+        <p class="result-label">Estimated 10-year risk</p>
+        <p class="result-value" id="risk-value">–</p>
+        <p class="result-interval" id="risk-interval">Enter age and all three liver tests to see the estimate.</p>
+
+        <figure class="scale" id="scale" aria-hidden="true">
+          <div class="scale-track">
+            <div class="scale-band" id="scale-band"></div>
+            <div class="scale-dot" id="scale-dot"></div>
+          </div>
+          <div class="scale-ticks" id="scale-ticks"></div>
+        </figure>
+
+        <p class="baseline">For comparison, 0.27% of the development cohort had a major adverse liver outcome within 10 years.</p>
+
+        <ul class="warnings" id="warnings"></ul>
+
+        <button type="button" class="btn btn-light" id="copy" disabled>Copy result</button>
+      </aside>
+    </section>
+
+    <section class="wrap info">
+      <div class="info-grid">
+        <article class="info-card">
+          <h2>What CORE predicts</h2>
+          <p>The outcome is <em>major adverse liver outcomes</em> (MALO): compensated or decompensated cirrhosis, hepatocellular carcinoma, liver transplant, or liver-related death within 10 years.</p>
+        </article>
+        <article class="info-card">
+          <h2>How it was developed</h2>
+          <p>CORE was developed in 480,651 people in Sweden with blood tests from primary care or occupational health screening. It was externally validated in the FINRISK/Health 2000 cohorts in Finland and in UK Biobank. The 10-year AUC was 88%, compared with 79% for FIB-4.</p>
+        </article>
+        <article class="info-card">
+          <h2>Using the result</h2>
+          <p>The estimate supports clinical judgement and does not replace it. It is not validated for people with known liver disease. Estimates are less reliable for ages outside 20–80 years and for very high enzyme levels.</p>
+        </article>
+      </div>
+
+      <div class="citation">
+        <h2>Reference</h2>
+        <p>Strandberg R, Åberg F, Asteljoki JV, Luukkonen PK, Salomaa V, Jula A, Lundqvist A, Männistö S, Perola M, Talbäck M, Hammar N, Hagström H. Use of new CORE risk score to predict 10 year risk of liver cirrhosis in general population: population based cohort study. <em>BMJ</em> 2025. <a href="https://doi.org/10.1136/bmj-2024-083182">doi:10.1136/bmj-2024-083182</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>CORE was developed by Dr Rickard Strandberg and Professor Hannes Hagström at Karolinska Institutet.</p>
+      <p class="footer-right">All calculations are performed in your browser. No data is sent or stored.<br>
+        <a href="https://github.com/rickstra/CORE">Source code on GitHub</a></p>
+    </div>
+  </footer>
+
+  <script src="assets/js/pi-grid.js"></script>
+  <script src="assets/js/core-model.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
