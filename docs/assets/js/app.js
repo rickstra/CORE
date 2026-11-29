@@ -95,35 +95,53 @@
 
 
   // ---- Drivers: which inputs push the risk up? ---------------------------------
-  // Shown when the risk is above 1%. Each input is set to its median in the
-  // development cohort (middle spline knot in CORE_all.R); the smallest set of
-  // inputs that brings the estimate below 0.5% is marked as the drivers.
+  // Shown when the risk is above 1%. The patient's excess risk over a typical
+  // person (log-odds scale) is split among age, AST, ALT and GGT with Shapley
+  // values: each input's average contribution over all 24 orders in which the
+  // inputs can be switched from typical to the patient's value. Typical = median
+  // in the development cohort (middle spline knot in CORE_all.R). An input is a
+  // driver if it accounts for at least 20% of the risk-raising contributions.
   var TYPICAL = { age: 46.68, AST: 0.37, ALT: 0.43, GGT: 0.39 };   // years, microkat/L
-  var DRV_TRIGGER = 0.01, DRV_TARGET = 0.005;
+  var DRV_TRIGGER = 0.01, DRV_CUTOFF = 0.20;
   var DRV_KEYS = ["age", "AST", "ALT", "GGT"];
   var DRV_LABEL = { age: "Age", AST: "AST", ALT: "ALT", GGT: "GGT" };
+  // De Ritis note: ALT at or above the 75th percentile in the development cohort
+  // (upper middle knot, 1.01 microkat/L) but not a driver.
+  var ALT_HIGH = 1.01;
 
-  function withTypical(inp, keys) {
-    var o = { age: inp.age, sex: inp.sex, AST: inp.AST, ALT: inp.ALT, GGT: inp.GGT };
-    keys.forEach(function (k) { o[k] = TYPICAL[k]; });
-    return o;
+  function linpred(inp, patientKeys) {
+    var o = { age: TYPICAL.age, sex: inp.sex, AST: TYPICAL.AST, ALT: TYPICAL.ALT, GGT: TYPICAL.GGT };
+    patientKeys.forEach(function (k) { o[k] = inp[k]; });
+    return CORE.linearPredictor(o);
   }
 
-  function findDrivers(inp) {
-    var singles = DRV_KEYS.map(function (k) { return { key: k, risk: CORE.risk(withTypical(inp, [k])) }; });
-    var best = null;
-    for (var size = 1; size <= DRV_KEYS.length && !best; size++) {
-      for (var mask = 1; mask < 16; mask++) {
-        var keys = DRV_KEYS.filter(function (k, i) { return mask & (1 << i); });
-        if (keys.length !== size) continue;
-        var r = CORE.risk(withTypical(inp, keys));
-        if (r < DRV_TARGET && (!best || r < best.risk)) best = { keys: keys, risk: r };
-      }
-    }
-    return { singles: singles, best: best };
+  function permutations(a) {
+    if (a.length < 2) return [a];
+    var out = [];
+    a.forEach(function (v, i) {
+      permutations(a.slice(0, i).concat(a.slice(i + 1))).forEach(function (p) { out.push([v].concat(p)); });
+    });
+    return out;
+  }
+  var DRV_ORDERS = permutations(DRV_KEYS);
+
+  function shapley(inp) {
+    var phi = { age: 0, AST: 0, ALT: 0, GGT: 0 };
+    DRV_ORDERS.forEach(function (order) {
+      var set = [], prev = linpred(inp, set);
+      order.forEach(function (k) {
+        set = set.concat(k);
+        var cur = linpred(inp, set);
+        phi[k] += (cur - prev) / DRV_ORDERS.length;
+        prev = cur;
+      });
+    });
+    var pos = DRV_KEYS.reduce(function (t, k) { return t + Math.max(phi[k], 0); }, 0);
+    var share = {};
+    DRV_KEYS.forEach(function (k) { share[k] = pos > 0 ? phi[k] / pos : 0; });
+    return { phi: phi, share: share };
   }
 
-  // Sentence naming the drivers, ordered by how much each one alone lowers the risk.
   function driverPhrase(k, inp) {
     var up = inp[k] > TYPICAL[k];
     if (k === "age") return (up ? "advanced " : "younger ") + "<strong>age</strong>";
@@ -133,28 +151,46 @@
 
   function renderDrivers(inp, p) {
     var box = el("drivers-card");
-    if (!inp || p <= DRV_TRIGGER) { box.hidden = true; el("drivers").textContent = ""; return; }
-    var res = findDrivers(inp);
-    if (!res.best) { box.hidden = true; return; }
-    var single = {};
-    res.singles.forEach(function (s) { single[s.key] = s.risk; });
-    var keys = res.best.keys.slice().sort(function (a, b) { return single[a] - single[b]; });
-    // Group liver tests with the same direction: "elevated AST and GGT"
+    if (!inp || p <= DRV_TRIGGER) { box.hidden = true; el("drivers").textContent = ""; el("drivers-note").hidden = true; return; }
+    var s = shapley(inp);
+    var keys = DRV_KEYS.filter(function (k) { return s.share[k] >= DRV_CUTOFF; })
+      .sort(function (a, b) { return s.share[b] - s.share[a]; });
+    if (!keys.length) { box.hidden = true; return; }
+    // Group liver tests with the same direction: "elevated GGT and AST"
     var labs = keys.filter(function (k) { return k !== "age"; });
-    var groups = {};
+    var groups = {}, groupOrder = [];
     labs.forEach(function (k) {
       var w = inp[k] > TYPICAL[k] ? "elevated" : "low";
-      (groups[w] = groups[w] || []).push("<strong>" + DRV_LABEL[k] + "</strong>");
+      if (!groups[w]) { groups[w] = []; groupOrder.push(w); }
+      groups[w].push("<strong>" + DRV_LABEL[k] + "</strong>");
     });
-    var parts = Object.keys(groups).map(function (w) { return w + " " + joinAnd(groups[w]); });
+    var parts = groupOrder.map(function (w) { return w + " " + joinAnd(groups[w]); });
     if (keys.indexOf("age") >= 0) parts.push(driverPhrase("age", inp));
-    // "elevated GGT and advanced age"; "elevated AST and GGT, and advanced age"
+    // "elevated GGT and advanced age"; "elevated GGT and AST, and advanced age"
     var nested = parts.some(function (t) { return t.indexOf(" and ") >= 0; });
     var text = parts.length > 1 && nested
       ? parts.slice(0, -1).join(", ") + ", and " + parts[parts.length - 1]
       : joinAnd(parts);
-    el("drivers").innerHTML = "The increased risk is attributable to " + text + ".";   // fixed labels only, no user input
+
+    // De Ritis note: ALT clearly raised but not a driver
+    var deRitis = inp.ALT >= ALT_HIGH && keys.indexOf("ALT") < 0;
+    // fixed labels only, no user input in the HTML
+    el("drivers").innerHTML = "The increased risk is attributable to " + text + "." + (deRitis ? "*" : "");
+    var note = el("drivers-note");
+    if (deRitis) {
+      var ratio = inp.AST / inp.ALT;
+      note.textContent = "* ALT is also elevated (" + fmtLab(inp.ALT) + ") but contributes little here. In CORE, the " +
+        "effect of ALT depends on AST and GGT: when these are also raised, a higher ALT (and so a lower AST/ALT or " +
+        "De Ritis ratio, here " + ratio.toFixed(1) + ") adds little to the estimated risk.";
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+    }
     box.hidden = false;
+  }
+
+  function fmtLab(v) {
+    return unit() === "ul" ? Math.round(v * CORE.UL_PER_UKAT) + " U/L" : v.toFixed(2) + " µkat/L";
   }
 
   var lastText = "";

@@ -129,13 +129,14 @@ legend { font-weight: 700; color: var(--dark-plum); font-size: 1.15rem; padding:
 .baseline { font-size: .9rem; opacity: .9; }
 
 .warnings { list-style: none; padding: 0; margin: 0 0 20px; }
-.warnings li { background: var(--light-orange); color: var(--black); border-radius: 10px; padding: 10px 12px; font-size: .9rem; margin-bottom: 8px; border-left: 4px solid var(--orange); }
+.warnings li { background: var(--light-orange); color: var(--black); border-radius: 10px; padding: 10px 12px; font-size: .9rem; margin-bottom: 8px; }
 
 
 /* Drivers ------------------------------------------------------------------------- */
 .drivers-title { font-size: 1.15rem; margin-bottom: 8px; }
 .drivers-text { margin: 0; font-size: 1.05rem; }
 .drivers-text strong { color: var(--dark-plum); }
+.drivers-note { margin: 12px 0 0; font-size: .85rem; color: #555; }
 
 /* Info ----------------------------------------------------------------------------- */
 .info { padding-top: 56px; padding-bottom: 56px; }
