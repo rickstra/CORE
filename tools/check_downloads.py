@@ -2,14 +2,15 @@
 
 Run from the repository root:   python3 tools/check_downloads.py
 
+Excel:  recalculates the workbook with LibreOffice (if installed) on all cases.
 R:      sources docs/downloads/core_model.R next to calculator/CORE_all.R and
         checks that the function and its predictions are identical (needs R + rms).
 Python: imports docs/downloads/core_model.py and compares it with the values
         computed by CORE_all.R (tools/reference_cases.json).
-Stata:  Stata is not needed. The arithmetic in core_risk.ado is executed by a
+Stata:  Stata is not needed. The arithmetic in calculate_core.ado is executed by a
         small interpreter for the subset of Stata it uses (gen with + - * / ^,
         ln, cond, invlogit and local macros). Stata's own parsing is NOT tested
-        here: run core_validate.do (inside CORE_Stata.zip) in Stata for that.
+        here: run tools/stata_validation/core_validate.do in Stata for that.
 SAS:    Same approach as Stata, for the arithmetic in core_risk.sas only. The macro
         has not been run in SAS: run core_validate.sas (inside CORE_SAS.zip).
 """
@@ -57,7 +58,7 @@ report("Python input checks", bad == 0, "invalid sex / non-positive values raise
 
 # ------------------------------------------------------------------ Stata
 z = zipfile.ZipFile(os.path.join(ROOT, "docs", "downloads", "CORE_Stata.zip"))
-ado = z.read("CORE_Stata/core_risk.ado").decode()
+ado = z.read("CORE_Stata/calculate_core.ado").decode()
 block = ado.split("quietly {", 1)[1].split("\n    }\n", 1)[0]
 block = re.sub(r"\s*///\s*\n\s*", " ", block)          # join continuation lines
 stmts = [l.strip() for l in block.strip().splitlines() if l.strip()]
@@ -88,10 +89,15 @@ report("Stata arithmetic (microkat/L)", rel < 1e-9, f"max relative error {rel:.2
 rel = max(abs(stata_risk(c, 60) - c["risk"]) / c["risk"] for c in cases)
 report("Stata arithmetic (ul option)", rel < 1e-9, f"max relative error {rel:.2e}")
 
-csv = z.read("CORE_Stata/core_reference_cases.csv").decode().splitlines()
+names = sorted(z.namelist())
+report("Stata download contents", names == ["CORE_Stata/calculate_core.ado", "CORE_Stata/calculate_core_example.do"]
+       and "program define calculate_core" in ado
+       and ado == open(os.path.join(ROOT, "tools", "stata_validation", "calculate_core.ado")).read(),
+       "calculate_core.ado + calculate_core_example.do; .ado identical to tools/stata_validation copy")
+csv = open(os.path.join(ROOT, "tools", "stata_validation", "core_reference_cases.csv")).read().splitlines()
 rows = [list(map(float, r.split(","))) for r in csv[1:]]
 same = all(abs(r[5] - c["risk"]) == 0 and r[0] == c["age"] for r, c in zip(rows, cases))
-report("Stata validation data", same and len(rows) == len(cases), f"{len(rows)} cases with R risks for core_validate.do")
+report("Stata validation data", same and len(rows) == len(cases), f"{len(rows)} cases with R risks in tools/stata_validation for core_validate.do")
 
 # ------------------------------------------------------------------ SAS (arithmetic only)
 zs = zipfile.ZipFile(os.path.join(ROOT, "docs", "downloads", "CORE_SAS.zip"))
@@ -118,6 +124,36 @@ rel = max(abs(sas_risk(c, 1) - c["risk"]) / c["risk"] for c in cases)
 report("SAS arithmetic (microkat/L)", rel < 1e-9, f"max relative error {rel:.2e} (formulas only; not run in SAS)")
 rel = max(abs(sas_risk(c, 60) - c["risk"]) / c["risk"] for c in cases)
 report("SAS arithmetic (ul=1)", rel < 1e-9, f"max relative error {rel:.2e}")
+
+# ------------------------------------------------------------------ Excel (needs LibreOffice)
+import shutil, subprocess, tempfile
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+soffice = shutil.which("soffice") or shutil.which("libreoffice")
+if soffice:
+    import build_excel
+    from openpyxl import load_workbook
+    tmp = tempfile.mkdtemp()
+    data_uk = [(c["age"], c["sex"], c["AST"], c["ALT"], c["GGT"]) for c in cases]
+    data_ul = [(a, s_, x * 60, y * 60, z * 60) for a, s_, x, y, z in data_uk]
+    build_excel.build(os.path.join(tmp, "uk.xlsx"), n_rows=len(cases), unit="\u00b5kat/L", data=data_uk)
+    build_excel.build(os.path.join(tmp, "ul.xlsx"), n_rows=len(cases), unit="U/L", data=data_ul)
+    shutil.copy(os.path.join(ROOT, "docs", "downloads", "core_model.xlsx"), os.path.join(tmp, "dl.xlsx"))
+    subprocess.run([soffice, "--headless", "--calc", "--convert-to", "xlsx", "--outdir",
+                    os.path.join(tmp, "out"), *(os.path.join(tmp, f) for f in ("uk.xlsx", "ul.xlsx", "dl.xlsx"))],
+                   capture_output=True, timeout=600)
+    for name, label in (("uk", "microkat/L"), ("ul", "U/L")):
+        ws = load_workbook(os.path.join(tmp, "out", name + ".xlsx"), data_only=True, read_only=True)["Batch"]
+        vals = [r[0] for r in ws.iter_rows(min_row=6, max_row=5 + len(cases), min_col=24, max_col=24, values_only=True)]
+        good = all(isinstance(v, float) for v in vals)
+        rel = max(abs(v - c["risk"]) / c["risk"] for v, c in zip(vals, cases)) if good else float("inf")
+        report(f"Excel Batch sheet ({label})", good and rel < 1e-9,
+               f"max relative error {rel:.2e} over {len(cases)} cases (recalculated in LibreOffice)")
+    ws = load_workbook(os.path.join(tmp, "out", "dl.xlsx"), data_only=True)["Calculator"]
+    report("Excel Calculator sheet", abs(ws["B12"].value - 0.06046892020188) < 1e-9,
+           f"example patient gives {ws['B11'].value:.4f} (R: 0.0605)")
+    shutil.rmtree(tmp, ignore_errors=True)
+else:
+    print("SKIP  Excel: LibreOffice (soffice) not found")
 
 # ------------------------------------------------------------------ R copy
 import subprocess

@@ -1,29 +1,35 @@
-# CORE - Cirrhosis Outcome Risk Estimator (R)
-#
-# Predicted 10-year risk of major adverse liver outcomes (compensated or
-# decompensated cirrhosis, hepatocellular carcinoma, liver transplant or
-# liver-related death).
-#
+# =============================================================================
+# CORE (Cirrhosis Outcome Risk Estimator): calculate the 10-year risk of major
+# adverse liver outcomes for a data frame already loaded in R.
 # Strandberg R, et al. BMJ 2025. doi:10.1136/bmj-2024-083182
-# Web calculator: https://core-model.com
-# Source:         https://github.com/rickstra/CORE
-#
-# PredictCORE_full() below is copied unchanged from calculator/CORE_all.R.
+# Web calculator: https://core-model.com  |  https://github.com/rickstra/CORE
 #
 # Requirements: the rms package  -  install.packages("rms")
 #
-# Usage:
-#   source("core_model.R")
-#   d <- data.frame(
-#     age = 58,                          # years
-#     sex = factor(1, levels = 0:1),     # 1 = male, 0 = female (factor with levels 0:1)
-#     GGT = 144 / 60,                    # liver enzymes in microkat/L;
-#     AST = 54 / 60,                     #   divide U/L by 60
-#     ALT = 72 / 60
-#   )
-#   PredictCORE_full(d)                  # 0.0605 (6.0%)
+# Before running:
+#   1. Load your data into R as a data frame (one row per person).
+#   2. In the section at the end of this file, replace mydata with the name of
+#      your data frame, and age, sex, ast, alt and ggt with your column names.
+#   3. Set the unit of the liver enzymes, then source this file.
 #
-# data may have many rows; one predicted risk (0-1) is returned per row.
+# Coding of the inputs:
+#   age : age in years
+#   sex : numeric, 1 = male, 0 = female. Any other value (including a
+#         character or factor column, or 1/2 coding) stops with an error.
+#         Recode first if needed, e.g. for 1 = male, 2 = female:
+#             mydata$male <- ifelse(mydata$sex == 1, 1, 0)
+#         and then use sex = "male" in the call below.
+#   ast, alt, ggt : liver enzymes, all three in the SAME unit, either
+#         U/L                 -> use call 1 (ul = TRUE), or
+#         microkat/L (ukat/L) -> use call 2 (ul = FALSE).
+#         1 microkat/L = 60 U/L. Using the wrong call gives a wrong risk.
+#
+# The result is the column core_risk holding the predicted risk (0-1); it is
+# replaced if it already exists. Rows with missing inputs get NA.
+#
+# PredictCORE_full() below is the model function from calculator/CORE_all.R,
+# unchanged apart from removing an unused fallback for a start_age column.
+# =============================================================================
 
 PredictCORE_full <- function(data) {
   # Load necessary rms functions
@@ -33,11 +39,6 @@ PredictCORE_full <- function(data) {
   # Transformation functions
   h <- log
   risk <- plogis
-  
-  # 
-  if (is.null(data$age)) {
-    data$age <- data$start_age
-  }
   
   # Knot locations for splines
   
@@ -100,4 +101,59 @@ PredictCORE_full <- function(data) {
   
   # Risk
   c(risk(lp))
+}
+
+
+# calculate_core(): checks the inputs, converts the units and returns one
+# predicted risk (0-1) per row of data.
+calculate_core <- function(data, age = "age", sex = "sex", ast = "ast",
+                           alt = "alt", ggt = "ggt", ul = FALSE) {
+  vars <- c(age, sex, ast, alt, ggt)
+  missing_vars <- setdiff(vars, names(data))
+  if (length(missing_vars) > 0) {
+    stop("Column(s) not found in data: ", paste(missing_vars, collapse = ", "))
+  }
+  s <- data[[sex]]
+  if (!is.numeric(s) || any(!is.na(s) & !(s %in% c(0, 1)))) {
+    stop("sex must be numeric and coded 1 = male, 0 = female")
+  }
+  for (v in c(age, ast, alt, ggt)) {
+    if (!is.numeric(data[[v]])) stop(v, " must be numeric")
+    if (any(data[[v]] <= 0, na.rm = TRUE)) stop(v, " must be positive")
+  }
+  div <- if (isTRUE(ul)) 60 else 1
+  d <- data.frame(
+    age = data[[age]],
+    sex = factor(s, levels = 0:1),
+    GGT = data[[ggt]] / div,
+    AST = data[[ast]] / div,
+    ALT = data[[alt]] / div
+  )
+  PredictCORE_full(d)
+}
+
+
+# ---- Calculate the risk for your data ---------------------------------------
+
+# Set the unit of your liver enzyme columns: "U/L" or "ukat/L"
+unit <- "U/L"
+
+if (exists("mydata")) {
+  if (unit == "U/L") {
+    # Call 1: enzymes in U/L
+    mydata$core_risk <- calculate_core(mydata, age = "age", sex = "sex",
+                                       ast = "ast", alt = "alt", ggt = "ggt",
+                                       ul = TRUE)
+  } else if (unit == "ukat/L") {
+    # Call 2: enzymes in microkat/L
+    mydata$core_risk <- calculate_core(mydata, age = "age", sex = "sex",
+                                       ast = "ast", alt = "alt", ggt = "ggt",
+                                       ul = FALSE)
+  } else {
+    stop('unit must be "U/L" or "ukat/L"')
+  }
+  print(summary(mydata$core_risk))
+} else {
+  message("Data frame 'mydata' not found: load your data and replace mydata ",
+          "with its name (see the instructions at the top of this file).")
 }

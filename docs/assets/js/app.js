@@ -74,6 +74,7 @@
 
     if (!complete) {
       render(null);
+      renderDrivers(null);
       renderWarnings(warnings);
       return;
     }
@@ -85,9 +86,75 @@
       if (labs[k] > limit) warnings.push(LAB_NAME[k] + " is very high. The estimate may be unreliable above " + limit + " " + unitLabel() + ".");
     });
 
-    var p = CORE.risk({ age: age, sex: sex, GGT: toUkat(labs.ggt), AST: toUkat(labs.ast), ALT: toUkat(labs.alt) });
+    var inp = { age: age, sex: sex, GGT: toUkat(labs.ggt), AST: toUkat(labs.ast), ALT: toUkat(labs.alt) };
+    var p = CORE.risk(inp);
     render(p);
+    renderDrivers(inp, p);
     renderWarnings(warnings);
+  }
+
+
+  // ---- Drivers: which inputs push the risk up? ---------------------------------
+  // Shown when the risk is above 1%. Each input is set to its median in the
+  // development cohort (middle spline knot in CORE_all.R); the smallest set of
+  // inputs that brings the estimate below 0.5% is marked as the drivers.
+  var TYPICAL = { age: 46.68, AST: 0.37, ALT: 0.43, GGT: 0.39 };   // years, microkat/L
+  var DRV_TRIGGER = 0.01, DRV_TARGET = 0.005;
+  var DRV_KEYS = ["age", "AST", "ALT", "GGT"];
+  var DRV_LABEL = { age: "Age", AST: "AST", ALT: "ALT", GGT: "GGT" };
+
+  function withTypical(inp, keys) {
+    var o = { age: inp.age, sex: inp.sex, AST: inp.AST, ALT: inp.ALT, GGT: inp.GGT };
+    keys.forEach(function (k) { o[k] = TYPICAL[k]; });
+    return o;
+  }
+
+  function findDrivers(inp) {
+    var singles = DRV_KEYS.map(function (k) { return { key: k, risk: CORE.risk(withTypical(inp, [k])) }; });
+    var best = null;
+    for (var size = 1; size <= DRV_KEYS.length && !best; size++) {
+      for (var mask = 1; mask < 16; mask++) {
+        var keys = DRV_KEYS.filter(function (k, i) { return mask & (1 << i); });
+        if (keys.length !== size) continue;
+        var r = CORE.risk(withTypical(inp, keys));
+        if (r < DRV_TARGET && (!best || r < best.risk)) best = { keys: keys, risk: r };
+      }
+    }
+    return { singles: singles, best: best };
+  }
+
+  // Sentence naming the drivers, ordered by how much each one alone lowers the risk.
+  function driverPhrase(k, inp) {
+    var up = inp[k] > TYPICAL[k];
+    if (k === "age") return (up ? "advanced " : "younger ") + "<strong>age</strong>";
+    return (up ? "elevated " : "low ") + "<strong>" + DRV_LABEL[k] + "</strong>";
+  }
+  function joinAnd(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+
+  function renderDrivers(inp, p) {
+    var box = el("drivers-card");
+    if (!inp || p <= DRV_TRIGGER) { box.hidden = true; el("drivers").textContent = ""; return; }
+    var res = findDrivers(inp);
+    if (!res.best) { box.hidden = true; return; }
+    var single = {};
+    res.singles.forEach(function (s) { single[s.key] = s.risk; });
+    var keys = res.best.keys.slice().sort(function (a, b) { return single[a] - single[b]; });
+    // Group liver tests with the same direction: "elevated AST and GGT"
+    var labs = keys.filter(function (k) { return k !== "age"; });
+    var groups = {};
+    labs.forEach(function (k) {
+      var w = inp[k] > TYPICAL[k] ? "elevated" : "low";
+      (groups[w] = groups[w] || []).push("<strong>" + DRV_LABEL[k] + "</strong>");
+    });
+    var parts = Object.keys(groups).map(function (w) { return w + " " + joinAnd(groups[w]); });
+    if (keys.indexOf("age") >= 0) parts.push(driverPhrase("age", inp));
+    // "elevated GGT and advanced age"; "elevated AST and GGT, and advanced age"
+    var nested = parts.some(function (t) { return t.indexOf(" and ") >= 0; });
+    var text = parts.length > 1 && nested
+      ? parts.slice(0, -1).join(", ") + ", and " + parts[parts.length - 1]
+      : joinAnd(parts);
+    el("drivers").innerHTML = "The increased risk is attributable to " + text + ".";   // fixed labels only, no user input
+    box.hidden = false;
   }
 
   var lastText = "";
@@ -153,29 +220,6 @@
       setTimeout(function () { btn.textContent = "Copy result"; }, 1600);
     });
   });
-
-  // Download-code menu in the header
-  var dlToggle = el("dl-toggle"), dlList = el("dl-list");
-  function setMenu(open) {
-    dlToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    dlList.hidden = !open;
-  }
-  dlToggle.addEventListener("click", function (e) {
-    e.stopPropagation();
-    var open = dlList.hidden;
-    setMenu(open);
-    if (open) dlList.querySelector("a").focus();
-  });
-  document.addEventListener("click", function (e) { if (!dlList.contains(e.target)) setMenu(false); });
-  document.addEventListener("keydown", function (e) {
-    if (dlList.hidden) return;
-    var items = Array.prototype.slice.call(dlList.querySelectorAll("a"));
-    var i = items.indexOf(document.activeElement);
-    if (e.key === "Escape") { setMenu(false); dlToggle.focus(); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-  });
-  dlList.addEventListener("click", function () { setTimeout(function () { setMenu(false); }, 0); });
 
   update();
 })();

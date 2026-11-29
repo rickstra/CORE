@@ -35,6 +35,7 @@
           <li role="none"><a role="menuitem" href="downloads/CORE_Stata.zip" download><span class="dl-lang">Stata</span></a></li>
           <li role="none"><a role="menuitem" href="downloads/CORE_SAS.zip" download><span class="dl-lang">SAS <span class="dl-flag">(not validated)</span></span></a></li>
           <li role="none"><a role="menuitem" href="downloads/core_model.py" download><span class="dl-lang">Python</span></a></li>
+          <li role="none"><a role="menuitem" href="downloads/core_model.xlsx" download><span class="dl-lang">Excel</span></a></li>
         </ul>
       </div>
     </div>
@@ -119,6 +120,7 @@
         </div>
       </form>
 
+      <div class="result-col">
       <aside class="card result" id="result" aria-live="polite" aria-atomic="true">
         <p class="result-label">Estimated 10-year risk</p>
         <p class="result-value" id="risk-value">–</p>
@@ -138,6 +140,13 @@
 
         <button type="button" class="btn btn-light" id="copy" disabled>Copy result</button>
       </aside>
+
+      <section class="card drivers-card" id="drivers-card" hidden aria-live="polite">
+        <h2 class="drivers-title">What drives the risk?</h2>
+        <p class="drivers-text" id="drivers"></p>
+      </section>
+
+      </div>
     </section>
 
     <section class="wrap info">
@@ -174,5 +183,6 @@
   <script src="assets/js/pi-grid.js"></script>
   <script src="assets/js/core-model.js"></script>
   <script src="assets/js/app.js"></script>
+  <script src="assets/js/menu.js"></script>
 </body>
 </html>
